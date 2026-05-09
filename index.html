@@ -164,12 +164,5 @@
 
     document.getElementById('noteInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') saveNote(); });
   </script>
-   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      // Replace 'your-repo-name' with your actual repository name
-      navigator.serviceWorker.register('/note/sw.js')
-        .then(reg => console.log('PWA Service Worker registered!', reg))
-        .catch(err => console.log('Registration failed:', err));
-    });
 </body>
 </html>
