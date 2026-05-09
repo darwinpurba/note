@@ -161,8 +161,15 @@
         db.transaction("notes", "readwrite").objectStore("notes").clear().onsuccess = displayNotes;
       }
     }
-
     document.getElementById('noteInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') saveNote(); });
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        // Corrected path for your 'note' repository
+        navigator.serviceWorker.register('/note/sw.js')
+          .then(reg => console.log('PWA Service Worker registered!', reg))
+          .catch(err => console.log('Registration failed:', err));
+      });
+    }
   </script>
 </body>
 </html>
