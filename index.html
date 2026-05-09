@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    /* 1. Theme Variables */
+    :root {
+      --bg: #ffffff;
+      --text: #000000;
+      --btn-bg: #eeeeee;
+    }
+
+    /* Dark Mode override */
+    body.dark-mode {
+      --bg: #121212;
+      --text: #ffffff;
+      --btn-bg: #333333;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: sans-serif;
+      padding: 20px;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    input, button {
+      background-color: var(--btn-bg);
+      color: var(--text);
+      border: 1px solid #888;
+      padding: 5px;
+    }
+  </style>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#121212">
+</head>
+<body>
+
+  <div style="display: flex; justify-content: space-between;">
+    <h2>Note Dashboard</h2>
+    <button onclick="toggleDarkMode()">Toggle Dark Mode</button>
+  </div>
+  
+  <div>
+    <label>Search:</label>
+    <input type="text" id="searchInput" oninput="displayNotes()" placeholder="Search notes...">
+  </div>
+
+  <div style="margin-top: 10px;">
+    <input type="text" id="noteInput" placeholder="Type a note...">
+    <button onclick="saveNote()">Save Note</button>
+  </div>
+
+  <div style="margin-top: 10px;">
+    <button onclick="exportData()">Download Backup</button>
+    <button onclick="document.getElementById('importFile').click()">Upload Backup</button>
+    <input type="file" id="importFile" style="display:none" onchange="importData(event)" accept=".json">
+  </div>
+  
+  <p id="lastBackupDisplay" style="font-size: small; color: gray;">Last backup: Never</p>
+  <button onclick="clearAllNotes()">Clear All Data</button>
+
+  <hr>
+  <ul id="noteList"></ul>
+
+  <script>
+  if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => console.log('PWA Ready!'))
+      .catch(err => console.log('PWA Failed', err));
+  });
+}
+
+    let db;
+    const request = indexedDB.open("ProNotesDB", 1);
+
+    request.onupgradeneeded = (e) => {
+      db = e.target.result;
+      db.createObjectStore("notes", { keyPath: "id", autoIncrement: true });
+    };
+
+    request.onsuccess = (e) => {
+      db = e.target.result;
+      displayNotes();
+      updateBackupDisplay();
+      // Load saved theme
+      if (localStorage.getItem('theme') === 'dark') document.body.classList.add('dark-mode');
+    };
+
+    function toggleDarkMode() {
+      const isDark = document.body.classList.toggle('dark-mode');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+    }
+
+    function saveNote() {
+      const text = document.getElementById('noteInput').value;
+      if (!text) return;
+      const transaction = db.transaction(["notes"], "readwrite");
+      transaction.objectStore("notes").add({ text, timestamp: Date.now() });
+      transaction.oncomplete = () => {
+        document.getElementById('noteInput').value = '';
+        displayNotes();
+      };
+    }
+
+    function displayNotes() {
+      const list = document.getElementById('noteList');
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      list.innerHTML = "";
+      let count = 0;
+      db.transaction("notes").objectStore("notes").openCursor().onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor) {
+          if (cursor.value.text.toLowerCase().includes(query)) {
+            count++;
+            const li = document.createElement('li');
+            li.innerHTML = `<b>${cursor.value.text}</b> (${new Date(cursor.value.timestamp).toLocaleString()}) `;
+            const delBtn = document.createElement('button');
+            delBtn.textContent = "X";
+            delBtn.onclick = () => {
+                db.transaction("notes", "readwrite").objectStore("notes").delete(cursor.value.id).onsuccess = displayNotes;
+            };
+            li.appendChild(delBtn);
+            list.appendChild(li);
+          }
+          cursor.continue();
+        } else if (count === 0) {
+          list.innerHTML = `<li>No notes found.</li>`;
+        }
+      };
+    }
+
+    function exportData() {
+      db.transaction("notes", "readonly").objectStore("notes").getAll().onsuccess = (e) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(e.target.result)], {type: "application/json"}));
+        a.download = "backup.json";
+        a.click();
+        localStorage.setItem("lastBackupTime", new Date().toLocaleString());
+        updateBackupDisplay();
+      };
+    }
+
+    function importData(event) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const transaction = db.transaction("notes", "readwrite");
+        JSON.parse(e.target.result).forEach(n => transaction.objectStore("notes").put(n));
+        transaction.oncomplete = () => { alert("Imported!"); displayNotes(); };
+      };
+      reader.readAsText(event.target.files[0]);
+    }
+
+    function updateBackupDisplay() {
+      document.getElementById("lastBackupDisplay").textContent = `Last backup: ${localStorage.getItem("lastBackupTime") || "Never"}`;
+    }
+
+    function clearAllNotes() {
+      if (confirm("Clear all?")) {
+        db.transaction("notes", "readwrite").objectStore("notes").clear().onsuccess = displayNotes;
+      }
+    }
+
+    document.getElementById('noteInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') saveNote(); });
+  </script>
+   if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      // Replace 'your-repo-name' with your actual repository name
+      navigator.serviceWorker.register('/note/sw.js')
+        .then(reg => console.log('PWA Service Worker registered!', reg))
+        .catch(err => console.log('Registration failed:', err));
+    });
+</body>
+</html>
